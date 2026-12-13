@@ -12,9 +12,11 @@ import subprocess
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
-FONT = ROOT / "assets" / "RedthreadHei-Bold.ttf"
+FONT = ROOT / "assets" / "RedthreadHei-Light.ttf"
+TITLE_FONT = ROOT / "assets" / "RedthreadHei-Bold.ttf"
 WORDS = (ROOT / "wishes.txt").read_text(encoding="utf-8").split()
-TITLE = "2027的我"
+TITLE = "希望2027的我"
+TITLE_SCALE = 1.2
 INK = "#A52B23"
 HEADING = "#8B201C"
 
@@ -59,13 +61,13 @@ def prepare(source):
 
 
 @lru_cache(maxsize=48)
-def face(size):
-    return ImageFont.truetype(str(FONT), size)
+def face(size, is_title=False):
+    return ImageFont.truetype(str(TITLE_FONT if is_title else FONT), size)
 
 
 @lru_cache(maxsize=4096)
 def extent(word, size):
-    x0, y0, x1, y1 = face(size).getbbox(word, anchor="lt")
+    x0, y0, x1, y1 = face(size, word == TITLE).getbbox(word, anchor="lt")
     return x1-x0, y1-y0
 
 
@@ -93,11 +95,12 @@ def layout(mask):
         if rows < 6:
             continue
         y0 = top + (height-rows*step)//2
-        heading_size = round(size*2.35)
+        heading_size = round(size * TITLE_SCALE)
         tw, th = extent(TITLE, heading_size)
         places = []
-        for i in range(1, rows-2):
-            ty = y0 + i*step + (2*step-th)//2
+        # The slightly larger title fits one row, with room for words on either side.
+        for i in range(1, rows-1):
+            ty = y0 + i*step + (step-th)//2
             for l, r in spans(mask, ty, th, inset):
                 if r-l >= tw:
                     score = abs(ty+th/2-goal) - .09*(r-l)
@@ -111,7 +114,7 @@ def layout(mask):
             if r-l >= size*1.9:
                 bins.append([l, r, y, [], 0])
         for i in range(rows):
-            if i in (skip, skip+1):
+            if i == skip:
                 continue
             y = y0+i*step+(step-size)//2
             for l,r in spans(mask, y, size, inset):
@@ -167,7 +170,7 @@ def layout(mask):
 
 def paint(canvas, item, first=False):
     word, x, y, size = item
-    font = face(size)
+    font = face(size, word == TITLE)
     offset = font.getbbox(word, anchor="lt")[0]
     ImageDraw.Draw(canvas).text((x-offset,y), word, anchor="lt", font=font,
                                 fill=HEADING if first else INK)
